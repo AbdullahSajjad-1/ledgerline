@@ -7,7 +7,9 @@
     "start": "node server",
     "server": "nodemon server",
     "client": "npm start --prefix client",
-    "dev": "concurrently \"npm run server\" \"npm run client\""
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "lint": "eslint . --max-warnings 0",
+    "test": "jest"
   },
   "author": "Brad Traversy",
   "license": "MIT",
@@ -20,6 +22,15 @@
   },
   "devDependencies": {
     "concurrently": "^5.1.0",
-    "nodemon": "^2.0.2"
+    "eslint": "^8.57.1",
+    "jest": "^30.5.2",
+    "nodemon": "^2.0.2",
+    "supertest": "^7.3.2"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/tests"
+    ]
   }
 }
