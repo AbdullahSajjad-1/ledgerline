@@ -1,0 +1,12 @@
+node_modules/
+client/build/
+coverage/
+
+# Local settings, never commit these
+config/config.env
+.env
+.env.*
+!.env.example
+
+.DS_Store
+*.log
