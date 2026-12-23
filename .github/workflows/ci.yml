@@ -92,3 +92,13 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  docker:
+    name: Docker and rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose build
+      - name: Deploy a good release, then a broken one, and check it rolls back
+        run: scripts/test-rollback.sh
