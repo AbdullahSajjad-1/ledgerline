@@ -1,0 +1,10 @@
+.git
+.github
+client
+config/config.env
+coverage
+node_modules
+scripts
+tests
+*.md
+.env*
