@@ -1,0 +1,40 @@
+# Local:   docker compose up --build   then open http://localhost:8080
+# Deploys: scripts/deploy.sh sets the variables below
+name: ledgerline
+
+services:
+  web:
+    image: ${IMAGE_PREFIX:-ledgerline}-web:${TAG:-local}
+    build: ./client
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    image: ${IMAGE_PREFIX:-ledgerline}-api:${TAG:-local}
+    build: .
+    init: true
+    environment:
+      MONGO_URI: mongodb://mongo:27017/ledgerline
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 })"]
+      interval: 5s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
