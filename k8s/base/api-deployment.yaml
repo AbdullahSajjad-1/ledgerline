@@ -18,6 +18,20 @@ spec:
     - port: 5000
       targetPort: 5000
 ---
+# Gives the address of each API pod, so Prometheus can read them one by one
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-pods
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: api
+  ports:
+    - port: 5000
+      targetPort: 5000
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

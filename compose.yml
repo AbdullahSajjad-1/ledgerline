@@ -1,5 +1,5 @@
-# Local:   docker compose up --build   then open http://localhost:8080
-# Deploys: scripts/deploy.sh sets the variables below
+# For running everything on your own machine: docker compose up --build
+# Deployments use Kubernetes (k8s/). CD only uses this file to build and name the images.
 name: ledgerline
 
 services:
@@ -7,7 +7,7 @@ services:
     image: ${IMAGE_PREFIX:-ledgerline}-web:${TAG:-local}
     build: ./client
     ports:
-      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       api:
         condition: service_healthy

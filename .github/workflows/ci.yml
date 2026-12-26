@@ -94,11 +94,17 @@ jobs:
       - run: npm run build
 
   docker:
-    name: Docker and rollback
+    name: Deploy and rollback
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - run: docker compose build
-      - name: Deploy a good release, then a broken one, and check it rolls back
+      - name: Check the Docker Compose stack
+        run: |
+          docker compose up -d --wait --wait-timeout 180
+          scripts/smoke-test.sh http://localhost:8080
+          scripts/check-monitoring.sh
+          docker compose down -v
+      - name: On Kubernetes, deploy a good release, then a broken one, and check it rolls back
         run: scripts/test-rollback.sh
