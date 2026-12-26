@@ -29,6 +29,18 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
+          env:
+            # nginx cannot look up the short name "api" here, it needs the full one
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: API_UPSTREAM
+              value: api.$(NAMESPACE).svc.cluster.local:5000
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
           resources:
             requests:
               memory: "64Mi"

@@ -1,0 +1,28 @@
+# Used by both Docker Compose and Kubernetes
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  # Looks up every running copy of the API by name. Only the names that exist
+  # where Prometheus is running give any results.
+  - job_name: api
+    dns_sd_configs:
+      - type: A
+        port: 5000
+        refresh_interval: 10s
+        names:
+          - api                                        # Docker Compose
+          - api-pods.staging.svc.cluster.local         # Kubernetes
+          - api-pods.production.svc.cluster.local
+    relabel_configs:
+      - source_labels: [__meta_dns_name]
+        regex: api
+        target_label: environment
+        replacement: local
+      - source_labels: [__meta_dns_name]
+        regex: api-pods\.([^.]+)\..+
+        target_label: environment
