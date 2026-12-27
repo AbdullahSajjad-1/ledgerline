@@ -1,0 +1,7 @@
+# Where Grafana finds the dashboard files
+apiVersion: 1
+providers:
+  - name: ledgerline
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

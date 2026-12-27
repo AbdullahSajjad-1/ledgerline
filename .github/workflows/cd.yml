@@ -1,0 +1,125 @@
+name: CD
+
+# Deploys to Kubernetes.
+# staging:    build images, deploy them, then mark them as tested
+# production: release the images already tested in staging, without rebuilding
+on:
+  push:
+    branches: [staging, production]
+
+permissions:
+  contents: read
+
+# One deploy at a time per environment, and never cancel one halfway
+concurrency:
+  group: cd-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY_TOKEN: ${{ github.token }}
+
+jobs:
+  images:
+    name: Prepare images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      prefix: ${{ steps.names.outputs.prefix }}
+      tested: ${{ steps.names.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The merge into production is a new commit with the same files as staging.
+      # The git tree hash identifies those files, so it finds the tested images.
+      - name: Work out image names
+        id: names
+        run: |
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "tested=tested-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push
+        if: github.ref_name == 'staging'
+        env:
+          IMAGE_PREFIX: ${{ steps.names.outputs.prefix }}
+          TAG: ${{ github.sha }}
+        run: |
+          docker compose build api web
+          docker compose push api web
+
+      - name: Reuse the images tested in staging
+        if: github.ref_name == 'production'
+        env:
+          PREFIX: ${{ steps.names.outputs.prefix }}
+          TESTED: ${{ steps.names.outputs.tested }}
+        run: |
+          for app in api web; do
+            docker buildx imagetools create -t "$PREFIX-$app:$GITHUB_SHA" "$PREFIX-$app:$TESTED" ||
+              { echo "::error::No tested $app image for these files. Merge them into staging first."; exit 1; }
+          done
+
+  deploy:
+    name: Deploy to ${{ github.ref_name }}
+    needs: images
+    # Set the DEPLOY_RUNNER repository variable to a self-hosted runner's label to
+    # deploy to a machine that stays up. Without it, the release is deployed and checked
+    # on a temporary GitHub machine that is deleted when the job ends.
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    environment: ${{ github.ref_name }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Log in to GitHub Container Registry
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # Its own kubectl settings file, so it can only ever deploy to this cluster
+      - name: Start the Kubernetes cluster if it is not running
+        run: |
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+          kind get clusters | grep -qx ledgerline ||
+            kind create cluster --config k8s/kind.yaml --wait 120s
+          kind export kubeconfig --name ledgerline
+      - name: Copy the images into the cluster
+        env:
+          IMAGE_PREFIX: ${{ needs.images.outputs.prefix }}
+        run: |
+          for app in api web; do
+            docker pull -q "$IMAGE_PREFIX-$app:$GITHUB_SHA"
+            kind load docker-image --name ledgerline "$IMAGE_PREFIX-$app:$GITHUB_SHA"
+          done
+      - name: Deploy, check, and roll back if unhealthy
+        env:
+          IMAGE_PREFIX: ${{ needs.images.outputs.prefix }}
+        run: scripts/deploy.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - name: Start or update the monitoring
+        run: scripts/deploy-monitoring.sh
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io
+
+  mark-tested:
+    name: Mark images as tested
+    if: github.ref_name == 'staging'
+    needs: [images, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - name: Tag the images for production
+        env:
+          PREFIX: ${{ needs.images.outputs.prefix }}
+          TESTED: ${{ needs.images.outputs.tested }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for app in api web; do
+            docker buildx imagetools create -t "$PREFIX-$app:$TESTED" "$PREFIX-$app:$GITHUB_SHA"
+          done
