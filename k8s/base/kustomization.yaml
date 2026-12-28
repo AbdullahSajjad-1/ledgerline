@@ -4,3 +4,5 @@ resources:
   - mongo-statefulset.yaml
   - api-deployment.yaml
   - web-deployment.yaml
+  - secret.yaml
+  - ingress.yaml
