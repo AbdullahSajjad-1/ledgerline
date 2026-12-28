@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const morgan = require('morgan');
 
 const transactions = require('./routes/transactions');
+const { measureRequests, showMetrics } = require('./metrics');
 
 const app = express();
 
@@ -22,6 +23,12 @@ app.get('/ready', (req, res) => {
 
   res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'database not connected' });
 });
+
+// nginx does not pass /metrics on, so it is only reachable inside the network
+app.get('/metrics', showMetrics);
+
+// Everything below is measured. The checks above are not, or they would hide real traffic.
+app.use(measureRequests);
 
 app.use('/api/v1/transactions', transactions);
 

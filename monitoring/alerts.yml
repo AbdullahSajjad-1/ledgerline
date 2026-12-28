@@ -1,0 +1,29 @@
+groups:
+  - name: ledgerline
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0 or absent(up{job="api"})
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: The API is not answering
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (environment) (rate(http_request_duration_seconds_count{status=~"5.."}[2m]))
+            / sum by (environment) (rate(http_request_duration_seconds_count[2m])) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of requests are failing in {{ $labels.environment }}'
+
+      - alert: SlowRequests
+        expr: |
+          histogram_quantile(0.95, sum by (environment, le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: '1 in 20 requests takes over {{ $value | humanizeDuration }} in {{ $labels.environment }}'

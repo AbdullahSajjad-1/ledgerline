@@ -9,7 +9,7 @@ LABEL org.opencontainers.image.source="https://github.com/AbdullahSajjad-1/ledge
 ENV NODE_ENV=production PORT=5000
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json app.js server.js ./
+COPY package.json app.js metrics.js server.js ./
 COPY config/db.js ./config/
 COPY controllers ./controllers
 COPY models ./models

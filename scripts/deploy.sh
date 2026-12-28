@@ -1,48 +1,67 @@
 #!/usr/bin/env bash
-# Deploys one image tag with Docker Compose and checks it. If the new release
-# is unhealthy, puts the previous tag back and exits with an error.
+# Deploys one image tag to Kubernetes and checks it. If the new release is
+# unhealthy, puts the previous one back and exits with an error.
 # Usage: IMAGE_PREFIX=ghcr.io/owner/ledgerline scripts/deploy.sh <staging|production> <tag>
+# It deploys to whichever cluster kubectl is using.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 environment="${1:?Usage: deploy.sh <staging|production> <tag>}"
-new_tag="${2:?Usage: deploy.sh <staging|production> <tag>}"
+tag="${2:?Usage: deploy.sh <staging|production> <tag>}"
+: "${IMAGE_PREFIX:?Set IMAGE_PREFIX, for example ghcr.io/owner/ledgerline}"
 
 case "$environment" in
-  staging) default_port=8081 ;;
-  production) default_port=8080 ;;
+  staging) url="${APP_URL:-http://localhost:8081}" ;;
+  production) url="${APP_URL:-http://localhost:8080}" ;;
   *) echo "Unknown environment: $environment"; exit 2 ;;
 esac
 
-export COMPOSE_PROJECT_NAME="ledgerline-$environment"
-export WEB_PORT="${WEB_PORT:-$default_port}"
+k() { kubectl -n "$environment" "$@"; }
 
-current_tag() {
-  local id
-  id=$(docker compose ps -q api)
-  [[ -z "$id" ]] || docker inspect -f '{{.Config.Image}}' "$id" | sed 's/.*://'
+# Kubernetes numbers every release of a deployment. Empty if there is none yet.
+revision() {
+  k get deployment "$1" --ignore-not-found \
+    -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}'
 }
 
-release() {
-  echo "Releasing $1 to $environment"
-  TAG="$1" docker compose up -d --no-build --wait --wait-timeout 120 &&
-    scripts/smoke-test.sh "http://localhost:$WEB_PORT"
+# The files in k8s/ name the images ledgerline-api:local and ledgerline-web:local.
+# Swap in the real registry and tag, then apply.
+apply() {
+  kubectl kustomize "k8s/overlays/$environment" |
+    sed -E "s#image: ledgerline-(api|web):local#image: $IMAGE_PREFIX-\1:$tag#" |
+    kubectl apply -f -
 }
 
-previous_tag=$(current_tag)
+undo() {
+  k rollout undo deployment/api --to-revision="$api_before" &&
+    k rollout undo deployment/web --to-revision="$web_before"
+}
 
-if release "$new_tag"; then
-  echo "Deployed $new_tag to $environment (was: ${previous_tag:-nothing})"
+healthy() {
+  local timeout="${ROLLOUT_TIMEOUT:-180s}"
+  k rollout status statefulset/mongo --timeout="$timeout" &&
+    k rollout status deployment/api --timeout="$timeout" &&
+    k rollout status deployment/web --timeout="$timeout" &&
+    scripts/smoke-test.sh "$url"
+}
+
+api_before=$(revision api)
+web_before=$(revision web)
+
+echo "Releasing $tag to $environment"
+if apply && healthy; then
+  echo "Deployed $tag to $environment"
   exit 0
 fi
 
-echo "Release $new_tag failed. API logs:"
-TAG="$new_tag" docker compose logs --tail 30 api || true
+echo "Release $tag failed"
+k get pods || true
+k logs --selector app=api --tail 30 --prefix || true
 
-if [[ -z "$previous_tag" || "$previous_tag" == "$new_tag" ]]; then
+if [[ -z "$api_before" || -z "$web_before" ]]; then
   echo "No earlier release to roll back to"
-elif release "$previous_tag"; then
-  echo "Rolled back $environment to $previous_tag"
+elif undo && healthy; then
+  echo "Rolled back $environment to the previous release"
 else
   echo "ROLLBACK FAILED: $environment needs fixing by hand"
 fi
