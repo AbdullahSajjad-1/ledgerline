@@ -4,25 +4,22 @@ namespace: staging
 resources:
   - namespace.yaml
   - ../../base
-images:
-  - name: ledgerline-api
-    newName: ghcr.io/abdullahsajjad-1/ledgerline-api
-    newTag: latest
-  - name: ledgerline-web
-    newName: ghcr.io/abdullahsajjad-1/ledgerline-web
-    newTag: latest
 patches:
+  # Opens the app outside the cluster. k8s/kind.yaml maps this to localhost:8081.
   - target:
-      kind: Deployment
+      kind: Service
       name: web
-    patch: |-
-      - op: replace
-        path: /spec/template/spec/containers/0/env/0/value
-        value: "http://api.staging.svc.cluster.local:5000"
+    patch: |
+      - op: add
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30081
   - target:
       kind: Ingress
       name: ledgerline-ingress
-    patch: |-
+    patch: |
       - op: replace
         path: /spec/rules/0/host
-        value: "staging.ledgerline.local"
+        value: staging.ledgerline.local
