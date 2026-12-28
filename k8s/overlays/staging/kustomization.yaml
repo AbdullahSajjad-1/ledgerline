@@ -16,3 +16,10 @@ patches:
       - op: add
         path: /spec/ports/0/nodePort
         value: 30081
+  - target:
+      kind: Ingress
+      name: ledgerline-ingress
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging.ledgerline.local
