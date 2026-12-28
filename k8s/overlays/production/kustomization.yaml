@@ -2,5 +2,28 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: production
 resources:
+  - namespace.yaml
   - ../../base
   - hpa.yaml
+images:
+  - name: ledgerline-api
+    newName: ghcr.io/abdullahsajjad-1/ledgerline-api
+    newTag: latest
+  - name: ledgerline-web
+    newName: ghcr.io/abdullahsajjad-1/ledgerline-web
+    newTag: latest
+patches:
+  - target:
+      kind: Deployment
+      name: web
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: "http://api.production.svc.cluster.local:5000"
+  - target:
+      kind: Ingress
+      name: ledgerline-ingress
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: "ledgerline.local"
