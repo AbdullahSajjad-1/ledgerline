@@ -66,21 +66,41 @@ jobs:
   deploy:
     name: Deploy to ${{ github.ref_name }}
     needs: images
-    # Set the DEPLOY_RUNNER repository variable to a self-hosted runner's label to
-    # deploy to a machine that stays up. Without it, the release is deployed and checked
-    # on a temporary GitHub machine that is deleted when the job ends.
+    # With the AWS_ROLE_ARN repository variable set, this deploys to the AWS server that
+    # infra/ creates. Without it, the release is deployed and checked in a kind cluster on
+    # this machine: a temporary GitHub one, or your own if DEPLOY_RUNNER names it.
     runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     environment: ${{ github.ref_name }}
     permissions:
       contents: read
       packages: read
+      id-token: write # to sign in to AWS without a stored key
     steps:
       - uses: actions/checkout@v7
+
+      # On AWS
+      - name: Sign in to AWS
+        if: vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy on the AWS server, check, and roll back if unhealthy
+        if: vars.AWS_ROLE_ARN != ''
+        env:
+          IMAGE_PREFIX: ${{ needs.images.outputs.prefix }}
+          INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+        run: scripts/deploy-aws.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+
+      # On a kind cluster
       - name: Log in to GitHub Container Registry
+        if: vars.AWS_ROLE_ARN == ''
         run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       # Its own kubectl settings file, so it can only ever deploy to this cluster
       - name: Start the Kubernetes cluster if it is not running
+        if: vars.AWS_ROLE_ARN == ''
         run: |
           export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
           echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
@@ -88,6 +108,7 @@ jobs:
             kind create cluster --config k8s/kind.yaml --wait 120s
           kind export kubeconfig --name ledgerline
       - name: Copy the images into the cluster
+        if: vars.AWS_ROLE_ARN == ''
         env:
           IMAGE_PREFIX: ${{ needs.images.outputs.prefix }}
         run: |
@@ -96,13 +117,15 @@ jobs:
             kind load docker-image --name ledgerline "$IMAGE_PREFIX-$app:$GITHUB_SHA"
           done
       - name: Deploy, check, and roll back if unhealthy
+        if: vars.AWS_ROLE_ARN == ''
         env:
           IMAGE_PREFIX: ${{ needs.images.outputs.prefix }}
         run: scripts/deploy.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - name: Start or update the monitoring
+        if: vars.AWS_ROLE_ARN == ''
         run: scripts/deploy-monitoring.sh
       - name: Log out
-        if: always()
+        if: always() && vars.AWS_ROLE_ARN == ''
         run: docker logout ghcr.io
 
   mark-tested:

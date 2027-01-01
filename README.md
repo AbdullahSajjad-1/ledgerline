@@ -6,6 +6,10 @@ A CI/CD project built around a MERN expense tracker, for CSC-341 DevOps and Clou
 
 The application is [expense-tracker-mern](https://github.com/bradtraversy/expense-tracker-mern) by Brad Traversy, imported from commit `47d3c02`. Its `package.json` declares the MIT licence. The first commit in this repository is that imported code; the DevOps work is added on top of it.
 
+## Architecture
+
+![Laptops push to GitHub. GitHub Actions tests the change, pushes the images to GitHub Container Registry and tells the AWS server to deploy them. The server runs staging, production and the monitoring on Kubernetes, and keeps receipts and database backups in an S3 bucket.](docs/architecture.png)
+
 ## Run it with Docker
 
 ```bash
@@ -51,7 +55,7 @@ The API tests need MongoDB running. They use and empty a separate `ledgerline_te
 
 ## Pipeline
 
-**CI** (`.github/workflows/ci.yml`) runs on every pull request: lint, API tests, web tests, the React build, and a job that starts the Compose stack, then deploys a good release and a broken one to a temporary Kubernetes cluster to prove the rollback works.
+**CI** (`.github/workflows/ci.yml`) runs on every pull request: lint, API tests, web tests, the React build, the Terraform files, and a job that starts the Compose stack, then deploys a good release and a broken one to a temporary Kubernetes cluster to prove the rollback works.
 
 **CD** (`.github/workflows/cd.yml`) runs when a pull request is merged into `staging` or `production`:
 
@@ -60,20 +64,42 @@ The API tests need MongoDB running. They use and empty a separate `ledgerline_te
 | `staging` | Builds both images, tags them with the commit SHA, pushes them to GitHub Container Registry, deploys them to Kubernetes and checks them, then marks them as tested |
 | `production` | Releases the images already tested in staging, without rebuilding |
 
-The cluster is [kind](https://kind.sigs.k8s.io), a small Kubernetes that runs inside Docker. CD creates it if it is not there.
+Where it deploys depends on one repository variable, `AWS_ROLE_ARN`:
 
-By default the deploy job runs on a temporary GitHub machine, so the release is checked there and then removed. To deploy to a machine that stays up, install Docker, kind and kubectl on it, register it as a self-hosted runner, and set the `DEPLOY_RUNNER` repository variable to its label. Staging uses port 8081 and production port 8080.
+- **Set:** to the AWS server that [`infra/`](infra/README.md) creates. The workflow signs in without a stored key and asks AWS Systems Manager to run `scripts/deploy.sh` on the server.
+- **Not set:** to [kind](https://kind.sigs.k8s.io), a small Kubernetes inside Docker, on the machine that runs the job. That is a temporary GitHub machine, so the release is checked there and then removed.
 
 ### Kubernetes files
 
 | Path | What it holds |
 | --- | --- |
-| `k8s/base` | The app: `web`, `api` and `mongo` with its storage |
-| `k8s/overlays/staging`, `k8s/overlays/production` | What differs: namespace, port, and autoscaling in production |
+| `k8s/base` | The app: `web`, `api`, `mongo` with its storage, the Secret and the Ingress |
+| `k8s/overlays/staging`, `k8s/overlays/production` | What differs: namespace, address, port, and autoscaling in production |
+| `k8s/aws` | The daily database backup, used only on AWS |
 | `k8s/kind.yaml` | The cluster and the ports it opens on your machine |
 | `monitoring` | Prometheus and Grafana, with settings shared by Compose and Kubernetes |
 
-Autoscaling needs the Kubernetes metrics server, which kind does not include. Without it, production stays at two API copies.
+The Ingress and autoscaling need Traefik and the Kubernetes metrics server. The AWS server has both. kind has neither, so there the app opens through its port and production stays at two API copies.
+
+### Receipts and backups
+
+On AWS, a private S3 bucket holds two kinds of files. Both are deleted after 7 days.
+
+| Folder | What it holds |
+| --- | --- |
+| `receipts/` | The JPG, PNG or PDF (up to 5 MB) that someone attached to a transaction. MongoDB only stores its type. The API saves and opens the file, so the bucket is never public |
+| `backups/production/` | A copy of the production database, made every day at 12:00 UTC by the `mongo-backup` job |
+
+Both are off unless the `S3_BUCKET` repository variable is set. Without it, adding a receipt shows a message and the rest of the app works as usual. The app has no login, so anyone who can open it can see and add receipts: use made-up ones.
+
+To make a backup now, on the server:
+
+```bash
+kubectl -n production create job --from=cronjob/mongo-backup backup-now
+kubectl -n production logs job/backup-now --follow
+```
+
+To put one back, follow the steps at the top of `scripts/restore-backup.sh`. This replaces the current transactions.
 
 ### Health checks
 

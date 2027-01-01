@@ -10,3 +10,9 @@ config/config.env
 
 .DS_Store
 *.log
+
+# Terraform: its state lists everything in the AWS account, so never commit it
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

@@ -14,6 +14,7 @@ const AppReducer = (state, action) => {
     case 'ADD_TRANSACTION':
       return {
         ...state,
+        error: null,
         transactions: [...state.transactions, action.payload]
       }
     case 'TRANSACTION_ERROR':
