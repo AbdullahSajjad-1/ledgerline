@@ -17,10 +17,10 @@ patches:
       - op: add
         path: /spec/ports/0/nodePort
         value: 30080
+  # Production answers on any address, so it opens at the server's IP without a domain
   - target:
       kind: Ingress
       name: ledgerline-ingress
     patch: |
-      - op: replace
+      - op: remove
         path: /spec/rules/0/host
-        value: ledgerline.local
