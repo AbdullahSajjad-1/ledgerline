@@ -87,6 +87,23 @@ input[type='number'] {
   width: 100%;
 }
 
+input[type='file'] {
+  display: block;
+  font-size: 14px;
+  width: 100%;
+}
+
+.error {
+  color: #c0392b;
+  margin: 15px 0 0;
+}
+
+.receipt {
+  color: #6c5ce7;
+  font-size: 14px;
+  margin-left: 8px;
+}
+
 .btn {
   cursor: pointer;
   background-color: #9c88ff;
