@@ -13,7 +13,9 @@ const TransactionSchema = new mongoose.Schema({
   createdAt: {
     type: Date,
     default: Date.now
-  }
+  },
+  // Set when a receipt is uploaded. The file itself is in S3.
+  receiptType: String
 });
 
 module.exports = mongoose.model('Transaction', TransactionSchema);

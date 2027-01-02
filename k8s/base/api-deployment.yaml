@@ -61,6 +61,10 @@ spec:
                 name: api-config
             - secretRef:
                 name: api-secret
+            # Only exists on AWS, where scripts/deploy.sh creates it. Turns on receipts.
+            - configMapRef:
+                name: s3-config
+                optional: true
           livenessProbe:
             httpGet:
               path: /health

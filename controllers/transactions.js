@@ -1,4 +1,5 @@
 const Transaction = require('../models/Transaction');
+const s3 = require('../config/s3');
 
 // @desc    Get all transactions
 // @route   GET /api/v1/transactions
@@ -25,7 +26,9 @@ exports.getTransactions = async (req, res, next) => {
 // @access  Public
 exports.addTransaction = async (req, res, next) => {
   try {
-    const transaction = await Transaction.create(req.body);
+    // Only these two, so a request cannot claim to have a receipt
+    const { text, amount } = req.body;
+    const transaction = await Transaction.create({ text, amount });
   
     return res.status(201).json({
       success: true,
@@ -63,6 +66,11 @@ exports.deleteTransaction = async (req, res, next) => {
     }
 
     await transaction.remove();
+
+    // If this fails the transaction is still gone, and the bucket deletes the file later
+    if(transaction.receiptType && s3.enabled()) {
+      await s3.deleteReceipt(transaction.id).catch(err => console.error(`Receipt not deleted: ${err.message}`));
+    }
 
     return res.status(200).json({
       success: true,

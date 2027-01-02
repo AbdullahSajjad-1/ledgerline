@@ -24,12 +24,24 @@ revision() {
     -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}'
 }
 
+# On AWS only: tells the API which bucket holds the receipts, and starts the daily backup
+# of production. Without S3_BUCKET both stay off.
+set_up_s3() {
+  [[ -n "${S3_BUCKET:-}" ]] || return 0
+  kubectl apply -f "k8s/overlays/$environment/namespace.yaml" &&
+    k create configmap s3-config --from-literal=S3_BUCKET="$S3_BUCKET" \
+      --from-literal=AWS_REGION="${AWS_REGION:?Set AWS_REGION too}" --dry-run=client -o yaml |
+    k apply -f - || return 1
+  [[ "$environment" != production ]] || kubectl apply -f k8s/aws/backup.yaml
+}
+
 # The files in k8s/ name the images ledgerline-api:local and ledgerline-web:local.
 # Swap in the real registry and tag, then apply.
 apply() {
-  kubectl kustomize "k8s/overlays/$environment" |
-    sed -E "s#image: ledgerline-(api|web):local#image: $IMAGE_PREFIX-\1:$tag#" |
-    kubectl apply -f -
+  set_up_s3 &&
+    kubectl kustomize "k8s/overlays/$environment" |
+      sed -E "s#image: ledgerline-(api|web):local#image: $IMAGE_PREFIX-\1:$tag#" |
+      kubectl apply -f -
 }
 
 undo() {
