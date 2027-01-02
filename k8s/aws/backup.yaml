@@ -1,0 +1,47 @@
+# Copies the production database to S3 once a day. Only used on AWS: scripts/deploy.sh
+# applies it when S3_BUCKET is set.
+# To run it now: kubectl -n production create job --from=cronjob/mongo-backup backup-now
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mongo-backup
+  namespace: production
+spec:
+  # 12:00 UTC, 5 pm in Pakistan. If the server was off then, it runs when it is back.
+  schedule: "0 12 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          # First the dump, then the upload, so a failed dump is never uploaded
+          initContainers:
+            - name: dump
+              image: mongo:7
+              command: ["sh", "-c", "mongodump --uri=\"$MONGO_URI\" --gzip --archive=/backup/mongo.gz"]
+              envFrom:
+                - secretRef:
+                    name: api-secret
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          containers:
+            - name: upload
+              image: amazon/aws-cli:2.44.11
+              command:
+                - sh
+                - -c
+                - aws s3 cp /backup/mongo.gz "s3://$S3_BUCKET/backups/production/$(date -u +%Y-%m-%d-%H%M%S).gz"
+              envFrom:
+                - configMapRef:
+                    name: s3-config
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              emptyDir: {}

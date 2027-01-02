@@ -1,0 +1,99 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+data:
+  NODE_ENV: "production"
+  PORT: "5000"
+  PROMETHEUS_URL: "http://prometheus.monitoring.svc.cluster.local:9090"
+  KUBERNETES_API: "https://kubernetes.default.svc"
+  # So Node trusts the certificate that Kubernetes uses
+  NODE_EXTRA_CA_CERTS: "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 5000
+      targetPort: 5000
+---
+# Gives the address of each API pod, so Prometheus can read them one by one
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-pods
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: api
+  ports:
+    - port: 5000
+      targetPort: 5000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      serviceAccountName: api # k8s/base/api-access.yaml
+      containers:
+        - name: api
+          image: ledgerline-api:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+          # Shown on the Walkthrough page
+          env:
+            - name: ENVIRONMENT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: RELEASE
+              value: local-release # scripts/deploy.sh puts the image tag here
+          envFrom:
+            - configMapRef:
+                name: api-config
+            - secretRef:
+                name: api-secret
+            # Only exists on AWS, where scripts/deploy.sh creates it. Turns on receipts.
+            - configMapRef:
+                name: s3-config
+                optional: true
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "300m"

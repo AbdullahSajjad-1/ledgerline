@@ -1,4 +1,4 @@
-export default (state, action) => {
+const AppReducer = (state, action) => {
   switch(action.type) {
     case 'GET_TRANSACTIONS':
       return {
@@ -14,6 +14,7 @@ export default (state, action) => {
     case 'ADD_TRANSACTION':
       return {
         ...state,
+        error: null,
         transactions: [...state.transactions, action.payload]
       }
     case 'TRANSACTION_ERROR':
@@ -24,4 +25,6 @@ export default (state, action) => {
     default:
       return state;
   }
-}
+};
+
+export default AppReducer;
