@@ -25,6 +25,9 @@ kind load docker-image --name "$cluster" ledgerline-{api,web}:{good,bad}
 scripts/deploy.sh staging good
 curl -fsS -X POST -H 'Content-Type: application/json' -d '{"text":"Keep me","amount":1}' "$url" >/dev/null
 
+[[ "$(curl -fsS http://localhost:8081/api/v1/system)" == *'"app":"mongo"'* ]] ||
+  { echo "FAIL: the Walkthrough page cannot list the pods"; exit 1; }
+
 echo "--- starting the monitoring"
 scripts/deploy-monitoring.sh
 

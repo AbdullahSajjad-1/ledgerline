@@ -30,17 +30,19 @@ set_up_s3() {
   [[ -n "${S3_BUCKET:-}" ]] || return 0
   kubectl apply -f "k8s/overlays/$environment/namespace.yaml" &&
     k create configmap s3-config --from-literal=S3_BUCKET="$S3_BUCKET" \
-      --from-literal=AWS_REGION="${AWS_REGION:?Set AWS_REGION too}" --dry-run=client -o yaml |
+      --from-literal=AWS_REGION="${AWS_REGION:?Set AWS_REGION too}" \
+      --from-literal=INSTANCE_ID="${INSTANCE_ID:-}" --dry-run=client -o yaml |
     k apply -f - || return 1
   [[ "$environment" != production ]] || kubectl apply -f k8s/aws/backup.yaml
 }
 
 # The files in k8s/ name the images ledgerline-api:local and ledgerline-web:local.
-# Swap in the real registry and tag, then apply.
+# Swap in the real registry and tag, then apply. The tag also goes in RELEASE, for the Walkthrough page.
 apply() {
   set_up_s3 &&
     kubectl kustomize "k8s/overlays/$environment" |
-      sed -E "s#image: ledgerline-(api|web):local#image: $IMAGE_PREFIX-\1:$tag#" |
+      sed -E -e "s#image: ledgerline-(api|web):local#image: $IMAGE_PREFIX-\1:$tag#" \
+        -e "s#value: local-release#value: \"$tag\"#" |
       kubectl apply -f -
 }
 

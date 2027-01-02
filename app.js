@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const morgan = require('morgan');
 
 const transactions = require('./routes/transactions');
+const { getSystem } = require('./controllers/system');
 const { measureRequests, showMetrics } = require('./metrics');
 
 const app = express();
@@ -26,6 +27,9 @@ app.get('/ready', (req, res) => {
 
 // nginx does not pass /metrics on, so it is only reachable inside the network
 app.get('/metrics', showMetrics);
+
+// The Walkthrough page asks for this every few seconds
+app.get('/api/v1/system', getSystem);
 
 // Everything below is measured. The checks above are not, or they would hide real traffic.
 app.use(measureRequests);
