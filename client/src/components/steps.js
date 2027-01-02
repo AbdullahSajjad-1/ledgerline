@@ -147,10 +147,10 @@ export const getSteps = aws => {
       map: true,
       todo: [
         { text: 'Keep this page open on production.', link: ['Open this step on production', PRODUCTION], samePage: true },
-        { text: 'On a Mac, send it traffic for 2 minutes.', command: `ab -t 120 -n 1000000 -c 50 ${PRODUCTION}/api/v1/transactions` },
+        { text: 'In the terminal of a Mac, not the server, send it traffic for 2 minutes.', command: `ab -t 120 -n 1000000 -c 200 ${PRODUCTION}/api/v1/transactions` },
         { text: 'In the server terminal, see how busy the copies are.', command: `${kubectl} -n production get hpa` }
       ],
-      result: 'The number of API copies at the top goes up. About 5 minutes after the traffic stops, it goes back to 2.'
+      result: 'In about a minute and a half, the API grows from 2 copies towards 5. About 6 minutes after the traffic stops, it is back to 2.'
     }
   ];
 };
