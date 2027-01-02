@@ -10,7 +10,7 @@ ENV NODE_ENV=production PORT=5000
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json app.js metrics.js server.js ./
-COPY config/db.js config/s3.js ./config/
+COPY config/db.js config/kubernetes.js config/s3.js ./config/
 COPY controllers ./controllers
 COPY models ./models
 COPY routes ./routes
