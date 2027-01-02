@@ -21,7 +21,7 @@ esac
 on_server="set -e
 cloud-init status --wait >/dev/null || true
 export HOME=/root KUBECONFIG=/etc/rancher/k3s/k3s.yaml IMAGE_PREFIX=$IMAGE_PREFIX
-export S3_BUCKET=$S3_BUCKET AWS_REGION=${AWS_REGION:-}
+export S3_BUCKET=$S3_BUCKET AWS_REGION=${AWS_REGION:-} INSTANCE_ID=$INSTANCE_ID
 ip=\$(hostname -I | cut -d' ' -f1)
 export APP_URL=http://\$ip:$port PROMETHEUS_URL=http://\$ip:30090 GRAFANA_URL=http://\$ip:30030
 cd /opt/ledgerline

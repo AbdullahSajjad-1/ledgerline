@@ -108,6 +108,12 @@ To put one back, follow the steps at the top of `scripts/restore-backup.sh`. Thi
 | `/health` | The API process is running |
 | `/ready` | The API is connected to the database |
 
+### Walkthrough page
+
+The **Walkthrough** tab in the app shows the whole system in eleven steps, with a live map of the pods, links to the live sites, the pipeline, the AWS server, the S3 bucket, Grafana and Prometheus, and the commands to run. It updates every 3 seconds, and the bar at the top turns red when an alert fires. The steps are in `client/src/components/steps.js`.
+
+The API reads Prometheus and the list of pods for the page (`controllers/system.js`). Visitors only get a few numbers and the pod names, so Prometheus, Grafana and Kubernetes themselves stay closed to the public. The API may only list pods in its own namespace (`k8s/base/api-access.yaml`). The AWS links only work for people who can sign in to our AWS account.
+
 ### Monitoring
 
 The API reports its traffic, errors, response times, memory and CPU at `/metrics`. Prometheus reads this from every API copy every 10 seconds, and Grafana shows it on the Ledgerline dashboard. nginx does not pass `/metrics` on, so it is not public.

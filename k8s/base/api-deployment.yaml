@@ -5,6 +5,10 @@ metadata:
 data:
   NODE_ENV: "production"
   PORT: "5000"
+  PROMETHEUS_URL: "http://prometheus.monitoring.svc.cluster.local:9090"
+  KUBERNETES_API: "https://kubernetes.default.svc"
+  # So Node trusts the certificate that Kubernetes uses
+  NODE_EXTRA_CA_CERTS: "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 ---
 apiVersion: v1
 kind: Service
@@ -50,12 +54,21 @@ spec:
       labels:
         app: api
     spec:
+      serviceAccountName: api # k8s/base/api-access.yaml
       containers:
         - name: api
           image: ledgerline-api:local
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
+          # Shown on the Walkthrough page
+          env:
+            - name: ENVIRONMENT
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: RELEASE
+              value: local-release # scripts/deploy.sh puts the image tag here
           envFrom:
             - configMapRef:
                 name: api-config

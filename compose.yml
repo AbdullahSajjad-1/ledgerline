@@ -19,6 +19,7 @@ services:
     init: true
     environment:
       MONGO_URI: mongodb://mongo:27017/ledgerline
+      PROMETHEUS_URL: http://prometheus:9090
     depends_on:
       mongo:
         condition: service_healthy
